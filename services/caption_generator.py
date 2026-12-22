@@ -13,18 +13,40 @@ class CleanHTMLParser(HTMLParser):
     def __init__(self):
         super().__init__()
         self.text_parts = []
+        self.skip_content = False
+
+    def handle_starttag(self, tag, attrs):
+
+        if tag.lower() in ("img", "script", "style"):
+            self.skip_content = True
+
+        elif tag.lower() in ("p", "div", "br", "li"):
+            self.text_parts.append("\n")
+
+    def handle_endtag(self, tag):
+
+        if tag.lower() in ("script", "style"):
+            self.skip_content = False
+
+        elif tag.lower() in ("p", "div", "li"):
+            self.text_parts.append("\n")
 
     def handle_data(self, data):
-        text = data.strip()
 
-        if text:
-            self.text_parts.append(text)
+        if not self.skip_content:
+            text = data.strip()
+
+            if text:
+                self.text_parts.append(text)
 
 
 def clean_description(description):
 
     if not description:
         return ""
+
+    # Decode escaped HTML
+    description = html.unescape(description)
 
     parser = CleanHTMLParser()
 
@@ -37,6 +59,10 @@ def clean_description(description):
     except Exception:
         cleaned_text = description
 
+    # Remove extra spaces
+    cleaned_text = " ".join(cleaned_text.split())
+
+    # Escape Telegram HTML special characters
     return html.escape(cleaned_text.strip())
 
 
@@ -92,18 +118,20 @@ def generate_caption(item):
     if description:
         caption += f"{description}\n\n"
 
-    # Add source link and footer
+    # Add date and source
     caption += (
         f"🕒 <i>{published_text}</i>\n"
         f"📰 Source: {source_name}\n"
     )
 
+    # Hidden clickable source link
     if source_url:
         caption += (
             f"🔗 <a href=\"{source_url}\">"
             f"Read Original Report</a>\n\n"
         )
 
+    # Footer
     caption += (
         f"━━━━━━━━━━━━━━━━━━\n"
         f"⚠️ <i>For informational purposes only. "
