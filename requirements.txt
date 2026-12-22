@@ -1,0 +1,7 @@
+pyTelegramBotAPI==4.29.1
+requests
+feedparser
+Pillow
+pytz
+APScheduler
+python-dateutil
