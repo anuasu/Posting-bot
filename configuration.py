@@ -32,10 +32,10 @@ TIMEZONE = "Asia/Kolkata"
 # ---------- NEWS SETTINGS ----------
 
 # News checking interval in minutes
-NEWS_CHECK_INTERVAL = 20
+NEWS_CHECK_INTERVAL = 1
 
 # Minimum time gap between news posts (minutes)
-MIN_POST_INTERVAL = 0
+MIN_POST_INTERVAL = 5
 
 # Maximum news posts per day
 MAX_POSTS_PER_DAY = 100
