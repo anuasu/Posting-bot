@@ -5,6 +5,9 @@
 import re
 
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlparse
+
+from configuration import DUPLICATE_FILTER_ENABLED
 
 from database.database import (
     is_news_duplicate,
@@ -18,8 +21,10 @@ from database.database import (
 
 MAX_NEWS_AGE_HOURS = 24
 MAX_FUTURE_MINUTES = 5
+
 MIN_TITLE_LENGTH = 15
 MAX_TITLE_LENGTH = 250
+
 MIN_DESCRIPTION_LENGTH = 20
 
 
@@ -88,13 +93,9 @@ def is_fresh_news(published_at):
     age = now - published_at
 
     return (
-        timedelta(
-            minutes=-MAX_FUTURE_MINUTES
-        )
+        timedelta(minutes=-MAX_FUTURE_MINUTES)
         <= age
-        <= timedelta(
-            hours=MAX_NEWS_AGE_HOURS
-        )
+        <= timedelta(hours=MAX_NEWS_AGE_HOURS)
     )
 
 
@@ -107,9 +108,18 @@ def is_valid_url(source_url):
     if not isinstance(source_url, str):
         return False
 
-    return source_url.startswith(
-        ("https://", "http://")
-    )
+    try:
+
+        parsed = urlparse(source_url.strip())
+
+        return (
+            parsed.scheme in ("http", "https")
+            and bool(parsed.hostname)
+            and "." in parsed.hostname
+        )
+
+    except Exception:
+        return False
 
 
 # ==========================================
@@ -132,7 +142,6 @@ def is_quality_news(item):
     if len(title) > MAX_TITLE_LENGTH:
         return False
 
-    # Reject obvious empty or placeholder content
     invalid_titles = {
         "untitled",
         "no title",
@@ -157,7 +166,10 @@ def is_valid_category(item):
 
     category = item.get("category")
 
-    return category in ALLOWED_CATEGORIES
+    return (
+        isinstance(category, str)
+        and category in ALLOWED_CATEGORIES
+    )
 
 
 # ==========================================
@@ -182,6 +194,9 @@ def is_valid_news(item):
     )
 
     if not title or not source_url or not news_hash:
+        return False
+
+    if not isinstance(news_hash, str):
         return False
 
     if not is_valid_url(source_url):
@@ -211,6 +226,8 @@ def filter_news(news_items):
 
     filtered_news = []
 
+    seen_hashes = set()
+
     for item in news_items:
 
         try:
@@ -220,8 +237,17 @@ def filter_news(news_items):
 
             news_hash = item["news_hash"]
 
-            if is_news_duplicate(news_hash):
+            # Avoid duplicates within current batch
+            if news_hash in seen_hashes:
                 continue
+
+            seen_hashes.add(news_hash)
+
+            # Database duplicate checking
+            if DUPLICATE_FILTER_ENABLED:
+
+                if is_news_duplicate(news_hash):
+                    continue
 
             filtered_news.append(item)
 
@@ -249,10 +275,22 @@ def mark_news_as_processed(item):
 
     try:
 
+        if not isinstance(item, dict):
+            return False
+
+        news_hash = item.get("news_hash")
+
+        title = item.get("title")
+
+        source_url = item.get("source_url")
+
+        if not news_hash or not title or not source_url:
+            return False
+
         return save_news_cache(
-            news_hash=item["news_hash"],
-            title=item["title"],
-            source_url=item["source_url"]
+            news_hash=news_hash,
+            title=title,
+            source_url=source_url
         )
 
     except Exception as error:
