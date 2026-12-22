@@ -5,3 +5,5 @@ Pillow
 pytz
 APScheduler
 python-dateutil
+deep-translator==1.11.4
+indic-transliteration==2.3.75
