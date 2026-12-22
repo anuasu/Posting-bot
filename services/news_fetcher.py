@@ -57,7 +57,7 @@ NEWS_FEEDS = {
 
 
 # ==========================================
-# SMART CATEGORY KEYWORDS
+# CATEGORY KEYWORDS
 # ==========================================
 
 CATEGORY_KEYWORDS = {
@@ -75,8 +75,10 @@ CATEGORY_KEYWORDS = {
     ],
 
     "Solana": [
-        "solana", "sol", "solana blockchain",
-        "solana network", "solana ecosystem"
+        "solana", "sol",
+        "solana blockchain",
+        "solana network",
+        "solana ecosystem"
     ],
 
     "Altcoins": [
@@ -90,7 +92,8 @@ CATEGORY_KEYWORDS = {
         "india crypto", "indian crypto",
         "crypto india", "cryptocurrency india",
         "indian crypto exchange",
-        "wazirx", "coindcx", "fiU india"
+        "wazirx", "coindcx", "fiU india",
+        "rbi crypto"
     ],
 
     "Gold & Silver": [
@@ -123,12 +126,103 @@ CATEGORY_KEYWORDS = {
 
 
 # ==========================================
+# KEYWORD MATCHING
+# ==========================================
+
+def keyword_matches(text, keyword):
+
+    pattern = (
+        r"(?<![a-z0-9])"
+        + re.escape(keyword.lower())
+        + r"(?![a-z0-9])"
+    )
+
+    return bool(
+        re.search(pattern, text.lower())
+    )
+
+
+# ==========================================
+# SMART CATEGORY DETECTION
+# ==========================================
+
+def detect_category(title, description, default_category=None):
+
+    title = title.lower()
+    description = description.lower()
+
+    scores = {}
+
+    for category, keywords in CATEGORY_KEYWORDS.items():
+
+        title_score = 0
+        description_score = 0
+
+        for keyword in keywords:
+
+            if keyword_matches(title, keyword):
+                title_score += 2
+
+            if keyword_matches(description, keyword):
+                description_score += 1
+
+        total_score = title_score + description_score
+
+        if total_score > 0:
+            scores[category] = total_score
+
+    if not scores:
+        return None
+
+    sorted_scores = sorted(
+        scores.items(),
+        key=lambda x: x[1],
+        reverse=True
+    )
+
+    highest_category, highest_score = sorted_scores[0]
+
+    # Skip unclear category matches
+    if len(sorted_scores) > 1:
+
+        second_score = sorted_scores[1][1]
+
+        if highest_score == second_score:
+            return None
+
+    # Generic market terms alone are not enough
+    if highest_category == "Trading & Market Updates":
+
+        specific_categories = [
+            "Bitcoin",
+            "Ethereum",
+            "Solana",
+            "Altcoins",
+            "Indian Crypto News",
+            "Gold & Silver",
+            "Stock Market",
+            "Global Financial News"
+        ]
+
+        if any(
+            category in scores
+            for category in specific_categories
+        ):
+            return None
+
+    return highest_category
+
+
+# ==========================================
 # NEWS HASH
 # ==========================================
 
 def get_news_hash(title, source_url):
 
-    raw = f"{title.lower().strip()}|{source_url.strip()}"
+    raw = (
+        f"{title.lower().strip()}|"
+        f"{source_url.strip()}"
+    )
 
     return hashlib.sha256(
         raw.encode("utf-8")
@@ -173,44 +267,6 @@ def parse_published_date(entry):
 
         except Exception:
             return None
-
-
-# ==========================================
-# SMART CATEGORY DETECTION
-# ==========================================
-
-def detect_category(title, description, default_category):
-
-    text = f"{title} {description}".lower()
-
-    scores = {}
-
-    for category, keywords in CATEGORY_KEYWORDS.items():
-
-        score = 0
-
-        for keyword in keywords:
-
-            pattern = (
-                r"(?<![a-z0-9])"
-                + re.escape(keyword.lower())
-                + r"(?![a-z0-9])"
-            )
-
-            if re.search(pattern, text):
-                score += 1
-
-        if score > 0:
-            scores[category] = score
-
-    if scores:
-
-        return max(
-            scores,
-            key=scores.get
-        )
-
-    return default_category
 
 
 # ==========================================
@@ -284,19 +340,20 @@ def fetch_feed(category, feed_url):
             if not is_valid_url(source_url):
                 continue
 
-            published_at = parse_published_date(
-                entry
-            )
+            published_at = parse_published_date(entry)
 
-            # Reject entries without a valid date
             if published_at is None:
                 continue
 
+            # Detect actual news category
             detected_category = detect_category(
                 title,
-                description,
-                category
+                description
             )
+
+            # Skip unclear or unrelated news
+            if detected_category is None:
+                continue
 
             news_items.append({
 
@@ -365,7 +422,7 @@ def fetch_all_news():
     )
 
     print(
-        f"[BITTRADO] Fetched {len(result)} unique news items."
+        f"[BITTRADO] Fetched {len(result)} unique categorized news items."
     )
 
     return result
