@@ -4,6 +4,7 @@
 # ==========================================
 
 import logging
+import threading
 
 from datetime import datetime, timedelta
 
@@ -11,6 +12,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from pytz import timezone
 
 from configuration import (
+    BOT_ENABLED,
     TIMEZONE,
     NEWS_CHECK_INTERVAL,
     MIN_POST_INTERVAL,
@@ -46,6 +48,9 @@ local_timezone = timezone(TIMEZONE)
 scheduler = BackgroundScheduler(
     timezone=local_timezone
 )
+
+# Prevent overlapping news checks
+news_check_lock = threading.Lock()
 
 
 # ==========================================
@@ -100,7 +105,6 @@ def can_publish_now():
 
         posts = get_today_posts()
 
-        # Daily post limit
         if len(posts) >= MAX_POSTS_PER_DAY:
 
             logger.info(
@@ -109,14 +113,10 @@ def can_publish_now():
 
             return False
 
-        # No previous posts
         if not posts:
-
             return True
 
-        # Minimum interval disabled
         if MIN_POST_INTERVAL <= 0:
-
             return True
 
         valid_dates = []
@@ -174,6 +174,25 @@ def can_publish_now():
 # ==========================================
 
 def check_and_publish_news(bot=None):
+
+    if not BOT_ENABLED:
+
+        logger.info(
+            "BITTRADO automatic publishing is disabled."
+        )
+
+        return
+
+    # Prevent simultaneous executions
+    if not news_check_lock.acquire(
+        blocking=False
+    ):
+
+        logger.info(
+            "Previous news check is still running."
+        )
+
+        return
 
     try:
 
@@ -257,10 +276,17 @@ def check_and_publish_news(bot=None):
 
         if result and result.get("success"):
 
-            # Mark only successfully published news
-            mark_news_as_processed(
+            # Save processed news
+            cache_saved = mark_news_as_processed(
                 item
             )
+
+            if not cache_saved:
+
+                logger.error(
+                    "Telegram post succeeded, but news cache could not be saved. "
+                    "Duplicate posting may occur."
+                )
 
             logger.info(
                 "Successfully published: %s",
@@ -285,6 +311,10 @@ def check_and_publish_news(bot=None):
         logger.exception(
             "Automatic news check failed."
         )
+
+    finally:
+
+        news_check_lock.release()
 
 
 # ==========================================
@@ -373,28 +403,36 @@ def start_scheduler(bot):
     # Daily automatic backup
     if BACKUP_ENABLED:
 
-        hour, minute = map(
-            int,
-            AUTOMATIC_BACKUP_TIME.split(":")
-        )
+        try:
 
-        scheduler.add_job(
+            hour, minute = map(
+                int,
+                AUTOMATIC_BACKUP_TIME.split(":")
+            )
 
-            run_daily_backup,
+            scheduler.add_job(
 
-            trigger="cron",
+                run_daily_backup,
 
-            hour=hour,
+                trigger="cron",
 
-            minute=minute,
+                hour=hour,
 
-            id="daily_backup",
+                minute=minute,
 
-            replace_existing=True,
+                id="daily_backup",
 
-            max_instances=1,
+                replace_existing=True,
 
-        )
+                max_instances=1,
+
+            )
+
+        except (ValueError, AttributeError):
+
+            logger.exception(
+                "Invalid automatic backup time."
+            )
 
     scheduler.start()
 
