@@ -46,7 +46,7 @@ def publish_news(
                 CHANNEL_ID,
                 caption,
                 parse_mode="HTML",
-                disable_web_page_preview=True
+                disable_web_page_preview=False
             )
 
         # Save successful post
