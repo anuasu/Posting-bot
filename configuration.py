@@ -14,9 +14,9 @@ BOT_ENABLED = True
 
 # ---------- CHANNEL SETTINGS ----------
 
-CHANNEL_ID = "@TradeTheCoin"
+CHANNEL_ID = "@BITTRADOBot"
 
-CHANNEL_USERNAME = "@TradeTheCoin"
+CHANNEL_USERNAME = "@BITTRADOBOT"
 
 
 # ---------- ADMIN SETTINGS ----------
